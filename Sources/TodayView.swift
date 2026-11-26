@@ -200,7 +200,7 @@ struct ScheduleGrid: View {
                     RotationIntervalMenu()
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("Sortear de")
+                    Text("Escolher entre")
                         .font(.caption1)
                         .foregroundStyle(Palette.inkFaint)
                     RotationSourceMenu()
@@ -364,16 +364,8 @@ struct RotationIntervalMenu: View {
 struct RotationSourceMenu: View {
     @Environment(AppModel.self) private var model
 
-    private var currentTitle: String {
-        switch model.rotationSource {
-        case .favorites: "Salvas"
-        case .everything: "Tudo"
-        case .category: model.rotationCategory.title
-        }
-    }
-
     var body: some View {
-        DropdownField(title: currentTitle) { close in
+        DropdownField(title: model.rotationSelection.title) { close in
             RotationSourcePicker(done: close)
         }
     }
@@ -385,15 +377,15 @@ struct RotationSourcePicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Sortear de")
+            Text("Escolher entre")
                 .font(.caption1)
                 .foregroundStyle(Palette.inkFaint)
             LazyVGrid(columns: columns, spacing: 4) {
-                SourceRow(title: "Tudo", icon: "square.grid.2x2", selected: model.rotationSource == .everything) {
-                    choose(.everything)
+                SourceRow(title: "Tudo", icon: "square.grid.2x2", selected: model.rotationSelection.isEverything) {
+                    model.rotationSelection = .everything
                 }
-                SourceRow(title: "Salvas", icon: "heart", selected: model.rotationSource == .favorites) {
-                    choose(.favorites)
+                SourceRow(title: "Salvas", icon: "heart", selected: model.rotationSelection.favorites) {
+                    model.rotationSelection.toggleFavorites()
                 }
             }
             Rectangle().fill(Palette.rule).frame(height: 1)
@@ -406,10 +398,9 @@ struct RotationSourcePicker: View {
                     SourceRow(
                         title: item.title,
                         icon: item.icon,
-                        selected: model.rotationSource == .category && model.rotationCategory == item
+                        selected: model.rotationSelection.categories.contains(item)
                     ) {
-                        model.rotationCategory = item
-                        choose(.category)
+                        model.rotationSelection.toggle(item)
                     }
                 }
             }
@@ -420,11 +411,6 @@ struct RotationSourcePicker: View {
 
     private var columns: [GridItem] {
         [GridItem(.fixed(150), spacing: 6), GridItem(.fixed(150), spacing: 6)]
-    }
-
-    private func choose(_ source: RotationSource) {
-        model.rotationSource = source
-        done()
     }
 }
 

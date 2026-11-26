@@ -170,18 +170,37 @@ enum WallCategory: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum RotationSource: String, Codable, CaseIterable, Identifiable {
+enum RotationSource: String, Codable {
     case everything
     case favorites
     case category
+}
 
-    var id: String { rawValue }
+struct RotationSelection: Codable, Equatable {
+    var favorites = false
+    var categories: Set<WallCategory> = []
+
+    static let everything = RotationSelection()
+
+    var isEverything: Bool { !favorites && categories.isEmpty }
 
     var title: String {
-        switch self {
-        case .favorites: "Salvas"
-        case .category: "Uma categoria"
-        case .everything: "Tudo"
+        var names: [String] = []
+        if favorites { names.append("Salvas") }
+        names += WallCategory.allCases.filter { categories.contains($0) }.map(\.title)
+        guard let first = names.first else { return "Tudo" }
+        return names.count == 1 ? first : "\(first) +\(names.count - 1)"
+    }
+
+    mutating func toggleFavorites() {
+        favorites.toggle()
+    }
+
+    mutating func toggle(_ category: WallCategory) {
+        if categories.contains(category) {
+            categories.remove(category)
+        } else {
+            categories.insert(category)
         }
     }
 }

@@ -9,7 +9,8 @@ private struct StoredState: Codable {
     var applyToAllScreens = true
     var rotationEnabled = false
     var rotationMinutes = 30
-    var rotationSource: RotationSource = .favorites
+    var rotationSelection: RotationSelection?
+    var rotationSource: RotationSource?
     var rotationCategory: WallCategory?
     var nextRotation: Date?
 }
@@ -23,7 +24,8 @@ extension StoredState {
         applyToAllScreens = (try? container.decode(Bool.self, forKey: .applyToAllScreens)) ?? true
         rotationEnabled = (try? container.decode(Bool.self, forKey: .rotationEnabled)) ?? false
         rotationMinutes = (try? container.decode(Int.self, forKey: .rotationMinutes)) ?? 30
-        rotationSource = (try? container.decode(RotationSource.self, forKey: .rotationSource)) ?? .favorites
+        rotationSelection = try? container.decode(RotationSelection.self, forKey: .rotationSelection)
+        rotationSource = try? container.decode(RotationSource.self, forKey: .rotationSource)
         rotationCategory = try? container.decode(WallCategory.self, forKey: .rotationCategory)
         nextRotation = try? container.decode(Date.self, forKey: .nextRotation)
     }
@@ -63,8 +65,7 @@ final class AppModel {
     var applyToAllScreens = true { didSet { persist() } }
     var rotationEnabled = false { didSet { persist(); scheduleRotation() } }
     var rotationMinutes = 30 { didSet { persist(); scheduleRotation() } }
-    var rotationSource: RotationSource = .favorites { didSet { persist() } }
-    var rotationCategory: WallCategory = .nature { didSet { persist() } }
+    var rotationSelection = RotationSelection(favorites: true) { didSet { persist() } }
 
     @ObservationIgnored private var restoring = false
     @ObservationIgnored private var rotationTask: Task<Void, Never>?
@@ -202,7 +203,7 @@ final class AppModel {
         guard !isTurning else { return }
         isTurning = true
         defer { isTurning = false }
-        guard let pick = await randomCandidate(source: anywhere ? .everything : rotationSource) else {
+        guard let pick = await randomCandidate(from: anywhere ? .everything : rotationSelection) else {
             flash("Nada para sortear ainda")
             return
         }
@@ -213,19 +214,26 @@ final class AppModel {
         history = []
     }
 
-    private func randomCandidate(source origin: RotationSource? = nil) async -> Wallpaper? {
-        let origin = origin ?? rotationSource
+    private func randomCandidate(from selection: RotationSelection? = nil) async -> Wallpaper? {
+        let selection = selection ?? rotationSelection
         let currentID = current?.wallpaper.id
         func pick(_ pool: [Wallpaper]) -> Wallpaper? {
             let others = pool.filter { $0.id != currentID }
             return (others.isEmpty ? pool : others).randomElement()
         }
-        if origin == .favorites, !favorites.isEmpty {
+        var options: [WallCategory?] = Array(selection.categories)
+        if selection.favorites, !favorites.isEmpty {
+            options.append(nil)
+        }
+        if selection.isEverything {
+            options = WallCategory.allCases
+        }
+        guard let chosen = options.randomElement() else {
+            return pick(feed.items)
+        }
+        guard let source = chosen else {
             return pick(favorites)
         }
-        let source = origin == .everything
-            ? WallCategory.allCases.randomElement() ?? category
-            : rotationCategory
         if let slice = try? await client.randomSlice(category: source), let choice = pick(slice) {
             return choice
         }
@@ -325,12 +333,19 @@ final class AppModel {
         history = state.history
         applyToAllScreens = state.applyToAllScreens
         rotationMinutes = Self.rotationOptions.min { abs($0 - state.rotationMinutes) < abs($1 - state.rotationMinutes) } ?? 30
-        rotationSource = state.rotationSource
-        rotationCategory = state.rotationCategory ?? state.category
+        rotationSelection = state.rotationSelection ?? Self.migratedSelection(state)
         rotationEnabled = state.rotationEnabled
         restoring = false
         category = state.category
         return state.rotationEnabled ? state.nextRotation : nil
+    }
+
+    private static func migratedSelection(_ state: StoredState) -> RotationSelection {
+        switch state.rotationSource ?? .favorites {
+        case .everything: .everything
+        case .favorites: RotationSelection(favorites: true)
+        case .category: RotationSelection(categories: [state.rotationCategory ?? state.category])
+        }
     }
 
     private func persist() {
@@ -342,8 +357,7 @@ final class AppModel {
             applyToAllScreens: applyToAllScreens,
             rotationEnabled: rotationEnabled,
             rotationMinutes: rotationMinutes,
-            rotationSource: rotationSource,
-            rotationCategory: rotationCategory,
+            rotationSelection: rotationSelection,
             nextRotation: nextRotation
         )
         do {

@@ -130,18 +130,26 @@ struct AutomaticSettings: View {
             .disabled(!model.rotationEnabled)
         }
         SettingsSection("Origem das fotos") {
-            SettingsRow(icon: "shuffle", tint: .purple, title: "Sortear de") {
-                Picker("", selection: $model.rotationSource) {
-                    ForEach(RotationSource.allCases) { Text($0.title).tag($0) }
-                }
-            }
-            if model.rotationSource == .category {
-                SettingsDivider()
-                SettingsRow(icon: model.rotationCategory.icon, tint: .pink, title: "Categoria") {
-                    Picker("", selection: $model.rotationCategory) {
-                        ForEach(WallCategory.allCases) { Text($0.title).tag($0) }
+            SettingsRow(icon: "shuffle", tint: .purple, title: "Escolher entre") {
+                Menu(model.rotationSelection.title) {
+                    Toggle("Tudo", isOn: Binding(
+                        get: { model.rotationSelection.isEverything },
+                        set: { if $0 { model.rotationSelection = .everything } }
+                    ))
+                    Divider()
+                    Toggle("Salvas", isOn: Binding(
+                        get: { model.rotationSelection.favorites },
+                        set: { _ in model.rotationSelection.toggleFavorites() }
+                    ))
+                    Divider()
+                    ForEach(WallCategory.allCases) { item in
+                        Toggle(item.title, isOn: Binding(
+                            get: { model.rotationSelection.categories.contains(item) },
+                            set: { _ in model.rotationSelection.toggle(item) }
+                        ))
                     }
                 }
+                .fixedSize()
             }
         }
         .disabled(!model.rotationEnabled)
