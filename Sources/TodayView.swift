@@ -51,8 +51,47 @@ struct CurrentPage: View {
                 }
             }
         }
+        .overlay(alignment: .topTrailing) {
+            RandomOverlayButton()
+                .padding(.top, 16)
+                .padding(.trailing, 28)
+        }
         .clipped()
         .animation(.spring(duration: 0.75, bounce: 0.05), value: model.current?.id)
+    }
+}
+
+struct RandomOverlayButton: View {
+    @Environment(AppModel.self) private var model
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            Task { await model.applyRandom(anywhere: true) }
+        } label: {
+            HStack(spacing: 7) {
+                if model.isTurning {
+                    ProgressView().controlSize(.small).tint(.white)
+                } else {
+                    Image(systemName: "dice")
+                        .font(.ui(12, .semibold))
+                }
+                Text("Aleatório")
+                    .font(.ui(12, .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.black.opacity(hovering ? 0.7 : 0.45))
+            .overlay(Rectangle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointingHand()
+        .keyboardShortcut("r", modifiers: .command)
+        .disabled(model.isTurning)
+        .help("Aplica um papel de parede de qualquer categoria")
     }
 }
 
@@ -124,6 +163,7 @@ struct NextChangeBlock: View {
                             }
                             Text("Trocar papel de parede")
                         }
+                        .fixedSize()
                     }
                     .buttonStyle(InkButtonStyle())
                     .keyboardShortcut(.return, modifiers: .command)
